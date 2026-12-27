@@ -1,0 +1,16 @@
+dataset: ford
+coordinate: cartesian
+step: 100
+coarse_bits: 13
+residual_bits: 5
+lossy_ratio: 0.0
+
+variants:
+  k9: {kernel_size: 9, channels: 32, stages: 2}
+  k5: {kernel_size: 5, channels: 32, stages: 2}
+  k9_c64: {kernel_size: 9, channels: 64, stages: 2}
+
+training:
+  occupancy: {epochs: 60, milestones: [20, 40], lr: 0.0004, levels: 6}
+  density: {epochs: 150, milestones: [30, 60, 90, 120]}
+  residual: {epochs: 400, milestones: [30, 60, 90, 120, 150, 300]}

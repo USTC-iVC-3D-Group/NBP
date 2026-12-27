@@ -1,0 +1,15 @@
+dataset: kitti
+coordinate: spherical
+step: 50
+coarse_bits: 12
+residual_bits: 5
+lossy_ratio: 0.5
+
+variants:
+  k9: {kernel_size: 9, channels: 32, stages: 2}
+  k13: {kernel_size: 13, channels: 32, stages: 4}
+
+training:
+  occupancy: {epochs: 10, milestones: [2, 4, 6, 8], levels: 4}
+  density: {epochs: 10, milestones: [2, 4, 6, 8]}
+  residual: {epochs: 20, milestones: [2, 4, 6, 8, 10]}

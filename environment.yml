@@ -1,0 +1,14 @@
+name: nbp
+channels:
+  - conda-forge
+dependencies:
+  - python=3.10
+  - pip
+  - ninja
+  - openblas-devel
+  - numpy=1.26.4
+  - pyyaml=6.0
+  - h5py=3
+  - pip:
+      - plyfile==1.1
+      - torchac==0.9.3

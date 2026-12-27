@@ -1,0 +1,16 @@
+dataset: kitti
+coordinate: cartesian
+step: 50
+coarse_bits: 14
+residual_bits: 4
+lossy_ratio: 0.0
+
+variants:
+  k9: {kernel_size: 9, channels: 32, stages: 2}
+  k5: {kernel_size: 5, channels: 32, stages: 2}
+  k9_c64: {kernel_size: 9, channels: 64, stages: 2}
+
+training:
+  occupancy: {epochs: 5, milestones: [1, 2, 3, 4], batch_size: 1, levels: 4}
+  density: {epochs: 10, milestones: [2, 4, 6, 8]}
+  residual: {epochs: 20, milestones: [2, 4, 6, 8, 10]}

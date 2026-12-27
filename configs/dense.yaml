@@ -1,0 +1,13 @@
+# The same occupancy model serves 8iVFB, Owlii and other voxelized point sets.
+dataset: dense
+coordinate: cartesian
+step: 1
+models:
+  occupancy: {channels: 32, kernel_size: 3, layers: 3}
+training:
+  occupancy:
+    batch_size: 8
+    levels: 3
+    epochs: 30
+    milestones: [5, 10, 15, 20, 25]
+    min_lr: 0.00002

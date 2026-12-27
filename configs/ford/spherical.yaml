@@ -1,0 +1,15 @@
+dataset: ford
+coordinate: spherical
+step: 100
+coarse_bits: 11
+residual_bits: 6
+lossy_ratio: 0.5
+
+variants:
+  k9: {kernel_size: 9, channels: 32, stages: 2}
+  k13: {kernel_size: 13, channels: 32, stages: 4}
+
+training:
+  occupancy: {epochs: 60, milestones: [20, 40], lr: 0.0004, levels: 4}
+  density: {epochs: 150, milestones: [30, 60, 90, 120]}
+  residual: {epochs: 400, milestones: [30, 60, 90, 120, 150, 300]}
