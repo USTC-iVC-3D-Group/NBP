@@ -264,7 +264,7 @@ If you use NBP in your research, please cite our [TPAMI 2026 paper](https://ieee
 }
 ```
 
-If your work also uses the Space-to-Channel (S2C) context model, please cite our [TIP 2026 paper](https://ieeexplore.ieee.org/abstract/document/11578175/).
+Our [TIP 2026 paper on Space-to-Channel (S2C) context modeling](https://ieeexplore.ieee.org/abstract/document/11578175/) laid the groundwork for NBP.
 
 ```bibtex
 @article{liu2026s2c,
