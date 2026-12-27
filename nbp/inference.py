@@ -33,21 +33,33 @@ def _parse_args():
         command.add_argument("--output", type=Path, required=True)
     for command in (encode, evaluate):
         command.add_argument(
-            "--q-level", type=int, default=0, help="Number of fine levels for lossy coding"
+            "--q-level",
+            "--q_level",
+            type=int,
+            help="Fine levels selected for dense OPE or low bits dropped for LiDAR (default 0)",
         )
         command.add_argument(
             "--lossless-stage",
+            "--lossless_stage",
             type=int,
-            default=0,
-            help="Dense only, code the first 0-7 octants at the boundary level",
+            help="Dense OPE only, code the first 0–8 stages at the selected level (default 0)",
         )
-        command.add_argument("--refine", action="store_true", help="Predict the last retained bit")
+        command.add_argument(
+            "--refine",
+            action=argparse.BooleanOptionalAction,
+            help="LiDAR only, use probability-based coordinate refinement (PCR, default off)",
+        )
         command.add_argument(
             "--remote", action="store_true", help="Code distant points during spherical refinement"
         )
     inputs = evaluate.add_mutually_exclusive_group(required=True)
     inputs.add_argument("--input", type=Path, help="Single PLY path")
     inputs.add_argument("--root", type=Path, help="Dataset root")
+    evaluate.add_argument(
+        "--sweep",
+        choices=("8ivfb", "owlii", "pcr"),
+        help="Run the dense rate points or paired spherical LiDAR runs with and without PCR",
+    )
     evaluate.add_argument("--step", type=int, help="Take every Nth test frame")
     evaluate.add_argument("--limit", type=int, help="Maximum number of frames")
     evaluate.add_argument("--csv", type=Path, help="Output per-frame results")
@@ -59,6 +71,9 @@ def _parse_args():
     )
     args = parser.parse_args()
     if args.action == "evaluate":
+        controls = (args.q_level, args.lossless_stage, args.refine)
+        if args.sweep and (args.remote or any(value is not None for value in controls)):
+            parser.error("--sweep sets all rate controls. Omit the individual rate options")
         if args.limit is not None and args.limit < 1:
             parser.error("--limit must be positive")
     elif args.input.resolve() == args.output.resolve():
@@ -68,11 +83,37 @@ def _parse_args():
 
 def _options(args):
     return dict(
-        q_level=args.q_level,
-        refine=args.refine,
+        q_level=args.q_level or 0,
+        refine=bool(args.refine),
         remote=args.remote,
-        lossless_stage=args.lossless_stage,
+        lossless_stage=args.lossless_stage or 0,
     )
+
+
+def _sweep(config, name):
+    """Return the settings in the original evaluation scripts, highest rate first."""
+    if name in ("8ivfb", "owlii"):
+        if config["dataset"] != "dense":
+            raise ValueError("Dense OPE sweeps require configs/dense.yaml")
+        stages = [
+            (0,),
+            range(7, -1, -1),
+            (4, 2, 1, 0) if name == "8ivfb" else (4, 2, 1),
+            (2, 1) if name == "8ivfb" else (2, 1, 0),
+        ]
+        return [
+            dict(q_level=q, lossless_stage=s, refine=False, remote=False)
+            for q, group in enumerate(stages)
+            for s in group
+        ]
+    if name != "pcr" or config["coordinate"] != "spherical":
+        raise ValueError("The PCR comparison requires a spherical LiDAR preset")
+    # PCR predicts one level that the plain decoder would need to receive.
+    return [
+        dict(q_level=q if refine else q + 1, lossless_stage=0, refine=refine, remote=False)
+        for q in range(config["residual_bits"])
+        for refine in (True, False)
+    ]
 
 
 def _timestamp(device):
@@ -85,19 +126,13 @@ def _report(label, stats):
     print(label, " ".join(f"{key}={value:.6g}" for key, value in stats.items()), flush=True)
 
 
-def evaluate(args, config, codec):
-    if args.input:
-        paths = [args.input]
-    else:
-        step = config["step"] if args.step is None else args.step
-        paths = frame_paths(args.root, config["dataset"], "test", step)[: args.limit]
-    # Keep torchac's first-use C++ build outside the frame timers.
-    import_module("torchac")
+def _evaluate_rate(args, codec, paths, options):
+    print(" ".join(f"{key}={value}" for key, value in options.items()), flush=True)
     results = []
     for path in paths:
         points = read_ply(path)
         start = _timestamp(codec.device)
-        payload, rates = codec.compress(points, **_options(args))
+        payload, rates = codec.compress(points, **options)
         middle = _timestamp(codec.device)
         decoded = codec.decompress(payload)
         end = _timestamp(codec.device)
@@ -108,7 +143,10 @@ def evaluate(args, config, codec):
             "encode_s": middle - start,
             "decode_s": end - middle,
         }
-        if codec.coordinate == "cartesian" and args.q_level == 0 and not args.refine:
+        lossless = options["q_level"] == 0 or (
+            codec.dense and options["q_level"] == 1 and options["lossless_stage"] == 8
+        )
+        if codec.coordinate == "cartesian" and lossless and not options["refine"]:
             if not np.array_equal(np.unique(points, axis=0), np.unique(decoded, axis=0)):
                 raise RuntimeError(f"Lossless round trip failed for {path}")
         if args.pc_error:
@@ -124,11 +162,26 @@ def evaluate(args, config, codec):
                 "frame": str(path),
                 "preset": codec.preset,
                 "weights": codec.weight_id,
-                **_options(args),
+                **options,
                 **stats,
             }
         )
     _report("mean", {key: np.mean([row[key] for row in results]) for key in stats})
+    return results
+
+
+def evaluate(args, config, codec):
+    settings = _sweep(config, args.sweep) if args.sweep else [_options(args)]
+    if args.input:
+        paths = [args.input]
+    else:
+        step = config["step"] if args.step is None else args.step
+        paths = frame_paths(args.root, config["dataset"], "test", step)[: args.limit]
+    # Keep torchac's first-use C++ build outside the frame timers.
+    import_module("torchac")
+    results = []
+    for options in settings:
+        results.extend(_evaluate_rate(args, codec, paths, options))
     if args.csv:
         args.csv.parent.mkdir(parents=True, exist_ok=True)
         with args.csv.open("x", newline="", encoding="utf-8") as handle:

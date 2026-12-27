@@ -9,7 +9,9 @@
 <h4 align="center">
   <a href="https://ieeexplore.ieee.org/abstract/document/11328862/">Paper</a> ·
   <a href="ERRATA.md">Table I correction</a> ·
-  <a href="#pretrained-models">Pretrained models</a>
+  <a href="https://huggingface.co/liubj01/NBP">Hugging Face</a> ·
+  <a href="#pretrained-models">Download instructions</a> ·
+  <a href="#rate-control">OPE stages and PCR</a>
 </h4>
 
 <p align="center">
@@ -39,7 +41,15 @@ conda activate nbp
 python -m pip install torch==2.4.0 --index-url https://download.pytorch.org/whl/cu121
 ```
 
-Build [MinkowskiEngine](https://github.com/NVIDIA/MinkowskiEngine#installation) with a CUDA toolkit matching PyTorch. The authors' validation environment uses a locally built 0.5.4 installation. A compatible C++ compiler and Ninja are also needed when [torchac](https://github.com/fab-jul/torchac) first builds its extension.
+Build [MinkowskiEngine](https://github.com/NVIDIA/MinkowskiEngine#installation) separately in the activated environment. Use a CUDA toolkit matching PyTorch and a compatible C++ compiler. We tested a locally modified build of 0.5.4. The exact build steps for upstream sources may depend on the toolchain.
+
+From a compatible MinkowskiEngine source directory, use the project's OpenBLAS build command.
+
+```bash
+python setup.py install --blas_include_dirs="${CONDA_PREFIX}/include" --blas=openblas
+```
+
+Return to the NBP directory to check the installation. [torchac](https://github.com/fab-jul/torchac) builds its C++ extension with Ninja on first use.
 
 ```bash
 export OMP_NUM_THREADS=4
@@ -51,7 +61,31 @@ The CPU tests use synthetic point sets and small networks. They do not require d
 
 ## Pretrained models
 
-The Hugging Face release under `liubj01/NBP` is pending. Training and evaluation with local weights are available now. Set `--weights` to the directory containing the model folders. The default is `weights/`.
+[Download the checkpoints from Hugging Face](https://huggingface.co/liubj01/NBP). Each file is a PyTorch state dictionary. **A dense run needs one file. A LiDAR run needs three.** The models below share weights across rate points.
+
+Install the [Hugging Face CLI](https://huggingface.co/docs/huggingface_hub/guides/cli) and choose the download for your experiment.
+
+```bash
+# Dense, both 8iVFB and Owlii
+hf download liubj01/NBP dense/occupancy.pth --local-dir weights
+
+# Ford Cartesian, full NBP
+hf download liubj01/NBP ford/cartesian/occupancy.pth ford/cartesian/density.pth \
+  ford/cartesian/residual_k9_c64.pth --local-dir weights
+
+# KITTI spherical, NBP-light
+hf download liubj01/NBP kitti/spherical/occupancy.pth kitti/spherical/density.pth \
+  kitti/spherical/residual_k9.pth --local-dir weights
+```
+
+For every preset and variant, download the complete set (1.07 GB) and verify it from the repository root.
+
+```bash
+hf download liubj01/NBP --include '*.pth' --local-dir weights
+sha256sum -c weights.sha256
+```
+
+Set `--weights` to the directory containing the model folders. The default is `weights/`.
 
 | Input | Configuration | Weight directory | OPE bits | Residual bits |
 | --- | --- | --- | ---: | ---: |
@@ -117,17 +151,39 @@ The decoder needs the bitstream, the same model files and the matching configura
 
 ### Rate control
 
-| Input | Settings | Operation |
+#### Dense point clouds · OPE stages
+
+Figure 3 illustrates OPE in 2D with four stages. In 3D, each level has **eight stages**, one per child octant (Section IV-B). One checkpoint covers all rates.
+
+- `--q-level Q` selects a level counting from the finest (Q = 1). Q = 0 codes the whole frame losslessly.
+- `--lossless-stage S` codes the first S stages of the selected level losslessly. For the remaining 8 − S stages, probability-based coordinate pruning (PCP) uses predicted probabilities and the transmitted occupancy counts to select children. **S = 0 predicts all eight stages.**
+- Coarser levels are lossless. Finer levels use prediction for all eight stages. The decoder reads these settings directly from the bitstream.
+
+| Settings | How OPE reconstructs the frame |
+| --- | --- |
+| `--q-level 0` (default) | All eight stages at every level are lossless |
+| `--q-level 1 --lossless-stage 8` | Same lossless result |
+| `--q-level 1 --lossless-stage 5` | At the finest level, code five stages and predict three |
+| `--q-level 1 --lossless-stage 0` | Predict all eight stages at the finest level |
+| `--q-level 2 --lossless-stage 1` | Code one stage at the penultimate level, predict the other seven and the entire finest level |
+
+The original dense evaluation scripts use the following stage counts. Each sweep includes the lossless point and 14 lossy points.
+
+| Sweep | Q = 1 | Q = 2 | Q = 3 |
+| --- | --- | --- | --- |
+| `8ivfb` | 7 through 0 | 4, 2, 1, 0 | 2, 1 |
+| `owlii` | 7 through 0 | 4, 2, 1 | 2, 1, 0 |
+
+#### LiDAR · probability-based coordinate refinement (PCR)
+
+LiDAR uses lossless OPE for the coarse grid. Use Cartesian coordinates with `--q-level 0` and PCR off for lossless XYZ. For spherical geometry, `--q-level Q` drops Q low bits before coding. The **same three checkpoints** support both reconstruction modes.
+
+| Mode | Example | Reconstruction |
 | --- | --- | --- |
-| Dense | `--q-level 0` | Code all occupancy bits losslessly |
-| Dense | `--q-level 1 --lossless-stage 5` | Code five octants at the finest level and predict the last three |
-| Dense | `--q-level 2 --lossless-stage 1` | Code one octant at the penultimate level and predict the remaining fine geometry |
-| Cartesian LiDAR | `--q-level 0` | Code the full integer grid |
-| Spherical LiDAR | `--q-level 1 --refine` | Drop one bit and predict the next retained bit for refinement |
+| PCR on | `--q-level 1 --refine` | Predict the last retained residual bit and use its probability to refine the coordinates |
+| PCR off (default) | `--q-level 2 --no-refine` | Code all retained bits and reconstruct at the cell centre |
 
-For dense clouds, `--q-level` counts the finest levels using prediction. At the first such level, `--lossless-stage` selects 0–7 exact octants. All subsequent levels use prediction. With `--q-level 0`, leave the stage at zero.
-
-For LiDAR, `--q-level` removes low bits before coding, up to the residual depth. With `--refine`, leave at least one residual bit to predict. Add `--remote` in spherical refinement mode to code the last bit for distant points.
+To compare the same number of coded residual levels, pair PCR on at Q with PCR off at Q + 1. Quantization precedes deduplication and density coding, so the two bitrates can differ. The KITTI comparison in Fig. 15 uses Q = 0–4 with PCR and 1–5 without it. Ford uses 0–5 and 1–6, respectively. The optional `--remote` flag sends the last bit for distant points in spherical refinement mode and is off in these comparisons.
 
 ## Evaluation
 
@@ -147,6 +203,23 @@ python nbp_codec.py evaluate --config configs/kitti/spherical.yaml \
 ```
 
 Use `--limit 1` for a quick check or replace `--root` with `--input frame.ply` for a single frame. Lossless evaluation compares the original and decoded coordinate sets.
+
+### Evaluate a range of rates
+
+Use `--sweep` in place of the individual rate controls. Each command loads the models once and writes one CSV row per frame and setting. The PCR sweep runs both modes for each pair.
+
+```bash
+python nbp_codec.py evaluate --config configs/dense.yaml \
+  --root data/8iVFB --sweep 8ivfb --csv outputs/8ivfb-rates.csv
+
+python nbp_codec.py evaluate --config configs/dense.yaml \
+  --root data/Owlii --sweep owlii --csv outputs/owlii-rates.csv
+
+python nbp_codec.py evaluate --config configs/kitti/spherical.yaml \
+  --root data/kitti18_att --step 1 --sweep pcr --csv outputs/kitti-pcr.csv
+```
+
+### Metrics
 
 - `payload_bpp` counts the occupancy, density and residual streams, including their internal framing. This follows the experimental rate accounting.
 - `file_bpp` counts every byte of the standalone file, including the header, stream lengths, checksum and any counts above the density model's three classes. Both rates divide by the input point count.

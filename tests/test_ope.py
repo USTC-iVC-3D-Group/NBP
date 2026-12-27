@@ -40,6 +40,22 @@ class OccupancyTests(unittest.TestCase):
         octant = (xyz[:, 0] % 2) * 4 + (xyz[:, 1] % 2) * 2 + (xyz[:, 2] % 2)
         torch.testing.assert_close(decoded[octant < 3], self.coords[[3, 1, 2]])
 
+    def test_all_stage_counts(self):
+        exact = self.model.compress(self.coords, 2)
+        predicted = self.model.compress(self.coords, 2, q_level=1)
+        for stage in range(9):
+            with self.subTest(stage=stage):
+                streams = self.model.compress(self.coords, 2, q_level=1, lossless_stage=stage)
+                self.assertEqual(streams[0], exact[0])
+                self.assertEqual(
+                    unpack_streams(streams[1]),
+                    unpack_streams(exact[1])[:stage] + unpack_streams(predicted[1])[stage:],
+                )
+                decoded = self.model.decompress(streams, q_level=1, lossless_stage=stage)
+                if stage == 8:
+                    torch.testing.assert_close(decoded, self.coords[[3, 1, 2, 0]])
+        self.assertEqual(self.model.compress(self.coords, 2, 2, 8), predicted)
+
     def test_two_lossy_levels(self):
         point = self.coords[3:]
         for stage in (0, 7):
@@ -58,7 +74,7 @@ class OccupancyTests(unittest.TestCase):
         torch.testing.assert_close(decoded, expected)
 
     def test_invalid_controls(self):
-        for q_level, stage in ((-1, 0), (3, 0), (0, 1), (1, -1), (1, 8)):
+        for q_level, stage in ((-1, 0), (3, 0), (0, 1), (1, -1), (1, 9)):
             with self.subTest(q_level=q_level, stage=stage):
                 with self.assertRaises(ValueError):
                     self.model.compress(self.coords, 2, q_level, stage)

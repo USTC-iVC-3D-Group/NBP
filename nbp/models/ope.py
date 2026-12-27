@@ -17,11 +17,11 @@ def _coding_stages(bit_depth, q_level, lossless_stage):
         raise ValueError("Expected 1 to 30 octree levels for int32 coordinates")
     if not isinstance(q_level, Integral) or not 0 <= q_level <= bit_depth:
         raise ValueError("q_level must be between zero and the bit depth")
-    if not isinstance(lossless_stage, Integral) or not 0 <= lossless_stage <= 7:
-        raise ValueError("lossless_stage must be between 0 and 7")
+    if not isinstance(lossless_stage, Integral) or not 0 <= lossless_stage <= 8:
+        raise ValueError("lossless_stage must be between 0 and 8")
     if q_level == 0:
-        if lossless_stage:
-            raise ValueError("lossless_stage must be 0 when q_level is 0")
+        if lossless_stage not in (0, 8):
+            raise ValueError("Set q_level >= 1 for a partially coded OPE level")
         return [8] * bit_depth
     return [8] * (bit_depth - q_level) + [lossless_stage] + [0] * (q_level - 1)
 
@@ -114,8 +114,8 @@ class OccupancyPredictor(nn.Module):
     def compress(self, coords, bit_depth, q_level=0, lossless_stage=0):
         """Encode one [0, x, y, z] grid from root to leaves.
 
-        q_level counts the finest levels with predicted occupancy. Only the first
-        of these levels may have an arithmetic-coded prefix of lossless_stage bits.
+        q_level selects the finest levels. At the first of these, arithmetic-code
+        lossless_stage groups (0 to 8). Predict every group at finer levels.
         """
         schedule = _coding_stages(bit_depth, q_level, lossless_stage)
         pyramid = list(_pyramid(coords, bit_depth))
