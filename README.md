@@ -13,7 +13,8 @@
 </h4>
 
 <p align="center">
-  <img src="assets/overview.svg" alt="NBP uses occupancy prediction at all levels for dense geometry and adds density and residual prediction for LiDAR." width="100%">
+  <img src="assets/fig3.png" alt="Figure 3 from the paper. Occupancy probability estimation, density alignment and disentangled probability estimation." width="100%">
+  <br><em>Figure 3. The unified NBP framework for lossless and lossy geometry coding.</em>
 </p>
 
 **Next Bit Prediction (NBP)** uses the same probability estimates to encode geometry losslessly or predict details during lossy reconstruction. This repository includes training, arithmetic coding, standalone decoding and evaluation for dense point clouds and LiDAR scans.
@@ -69,7 +70,7 @@ The Hugging Face release under `liubj01/NBP` is pending. Training and evaluation
 | `nbp` (default) | `residual_k9_c64.pth` · 2 stages | `residual_k13.pth` · 4 stages |
 | `nbp-light` | `residual_k5.pth` · 2 stages | `residual_k9.pth` · 2 stages |
 
-The additional Cartesian `--variant k9` uses 32 channels. The available Cartesian k5 weights are from epoch 220 for Ford and epoch 12 for KITTI. The [SHA-256 manifest](weights.sha256) covers all 19 files.
+The available Cartesian k5 weights are from epoch 220 for Ford and epoch 12 for KITTI. The [SHA-256 manifest](weights.sha256) covers all 17 files.
 
 ## Datasets
 

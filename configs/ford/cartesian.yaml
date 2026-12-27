@@ -6,7 +6,6 @@ residual_bits: 5
 lossy_ratio: 0.0
 
 variants:
-  k9: {kernel_size: 9, channels: 32, stages: 2}
   k5: {kernel_size: 5, channels: 32, stages: 2}
   k9_c64: {kernel_size: 9, channels: 64, stages: 2}
 

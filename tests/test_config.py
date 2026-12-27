@@ -33,7 +33,6 @@ class ConfigTest(unittest.TestCase):
         for dataset in ("ford", "kitti"):
             for coordinate, variant, kernel, channels, stages in (
                 ("cartesian", "k5", 5, 32, 2),
-                ("cartesian", "k9", 9, 32, 2),
                 ("cartesian", "k9_c64", 9, 64, 2),
                 ("spherical", "k9", 9, 32, 2),
                 ("spherical", "k13", 13, 32, 4),
@@ -50,8 +49,19 @@ class ConfigTest(unittest.TestCase):
                     expected_path = f"{folder}/residual_{variant}.pth"
                     self.assertEqual(config["weights"]["residual"], expected_path)
                     checkpoints.update(config["weights"].values())
-        self.assertEqual(len(checkpoints), 18)
+        self.assertEqual(len(checkpoints), 16)
+
+    def test_manifest(self):
+        expected = set()
+        for path in CONFIGS.rglob("*.yaml"):
+            for variant in [None] if path.stem == "dense" else ["nbp", "nbp-light"]:
+                expected.update(load_config(path, variant)["weights"].values())
+        lines = (CONFIGS.parent / "weights.sha256").read_text().splitlines()
+        self.assertEqual(len(lines), 17)
+        self.assertEqual(set(row.split()[1] for row in lines), {"weights/" + p for p in expected})
 
     def test_invalid_variant(self):
+        with self.assertRaisesRegex(ValueError, "Unknown variant"):
+            load_config(CONFIGS / "ford/cartesian.yaml", "k9")
         with self.assertRaisesRegex(ValueError, "Unknown variant"):
             load_config(CONFIGS / "ford/cartesian.yaml", "k13")
