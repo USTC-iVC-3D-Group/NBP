@@ -249,6 +249,8 @@ Select `--variant nbp-light` to train the light residual model. For a smoke test
 
 ## Citation
 
+If you use NBP in your research, please cite our [TPAMI 2026 paper](https://ieeexplore.ieee.org/abstract/document/11328862/).
+
 ```bibtex
 @article{liu2026nbp,
   author  = {Liu, Bojun and Ma, Yangzhi and Li, Li and Liu, Dong and Li, Zhu and Li, Houqiang},
@@ -259,6 +261,20 @@ Select `--variant nbp-light` to train the light residual model. For a smoke test
   number  = {5},
   pages   = {5371--5387},
   doi     = {10.1109/TPAMI.2025.3650590}
+}
+```
+
+If your work also uses the Space-to-Channel (S2C) context model, please cite our [TIP 2026 paper](https://ieeexplore.ieee.org/abstract/document/11578175/).
+
+```bibtex
+@article{liu2026s2c,
+  author  = {Liu, Bojun and Ma, Yangzhi and Luo, Ao and Li, Li and Liu, Dong},
+  title   = {Voxel-Based Point Cloud Geometry Compression With Space-to-Channel Context},
+  journal = {IEEE Transactions on Image Processing},
+  year    = {2026},
+  volume  = {35},
+  pages   = {7105--7118},
+  doi     = {10.1109/TIP.2026.3703758}
 }
 ```
 
